@@ -3,7 +3,7 @@
    product objects on a carousel you can spin. Raw WebGL2, no dependencies. */
 
 const VS = `#version 300 es
-in vec3 aA; in vec3 aB; in float aG; in float aN; in float aR; in float aS;
+in vec3 aA; in vec3 aB; in float aG; in float aN; in float aR; in float aS; in float aL;
 uniform mat3 uRot; uniform vec2 uOff; uniform float uScale, uLobe, uMorph, uIntro, uTime, uAspect, uFocal, uDist, uSize;
 uniform vec3 uRing[6]; uniform vec3 uCol[6]; uniform float uHot[6];
 uniform vec4 uAct[120]; uniform vec3 uMouse;
@@ -36,9 +36,11 @@ void main(){
   p.xy += normalize(d + 1e-4) * md * .07;
 
   float fog = mix(.2, 1., smoothstep(-2.4, 1.1, p.z));
+  float near = smoothstep(-.7, .55, (uRot * aA).z);          // far side of the brain recedes, folds on the near side pop
+  fog *= mix(mix(.18, 1., near), 1., m);
   vec3 base = mix(vec3(.58, .68, 1.), uCol[g], m * .95);
   vec3 fire = mix(vec3(.8, .95, 1.), uCol[g] * 1.25 + .2, m);
-  vC = (base * (.36 + .24 * aS + m * (.14 + uHot[g] * .2)) + fire * (act * 1.7 + md * .8)) * fog;
+  vC = (base * mix(aL, 1., m) * (.5 + .3 * aS + m * (.08 + uHot[g] * .2)) + fire * (act * 1.7 + md * .8)) * fog;
 
   float z = uDist - p.z;
   gl_Position = vec4(p.x * uFocal / uAspect, p.y * uFocal, 0., z);
@@ -172,6 +174,111 @@ function makeShapes(R) {
   return [eq, tag, basket, lotus, gear, mag];
 }
 
+
+/* ---------- anatomical brain: SDF lobes + noise-folded gyri ---------- */
+function perlinFactory(R) {
+  const perm = [...Array(256).keys()];
+  for (let i = 255; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+  const P = new Uint8Array(512); for (let i = 0; i < 512; i++) P[i] = perm[i & 255];
+  const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10), lerp = (a, b, t) => a + (b - a) * t;
+  const grad = (h, x, y, z) => { h &= 15; const u = h < 8 ? x : y, v = h < 4 ? y : h === 12 || h === 14 ? x : z; return ((h & 1) ? -u : u) + ((h & 2) ? -v : v); };
+  return (x, y, z) => {
+    const X = Math.floor(x) & 255, Y = Math.floor(y) & 255, Z = Math.floor(z) & 255;
+    x -= Math.floor(x); y -= Math.floor(y); z -= Math.floor(z);
+    const u = fade(x), v = fade(y), w = fade(z);
+    const A = P[X] + Y, AA = P[A] + Z, AB = P[A + 1] + Z, B = P[X + 1] + Y, BA = P[B] + Z, BB = P[B + 1] + Z;
+    return lerp(lerp(lerp(grad(P[AA], x, y, z), grad(P[BA], x - 1, y, z), u), lerp(grad(P[AB], x, y - 1, z), grad(P[BB], x - 1, y - 1, z), u), v),
+      lerp(lerp(grad(P[AA + 1], x, y, z - 1), grad(P[BA + 1], x - 1, y, z - 1), u), lerp(grad(P[AB + 1], x, y - 1, z - 1), grad(P[BB + 1], x - 1, y - 1, z - 1), u), v), w);
+  };
+}
+const ell = (px, py, pz, cx, cy, cz, rx, ry, rz) => {
+  const x = px - cx, y = py - cy, z = pz - cz;
+  const k0 = Math.hypot(x / rx, y / ry, z / rz), k1 = Math.hypot(x / (rx * rx), y / (ry * ry), z / (rz * rz));
+  return k1 < 1e-9 ? -Math.min(rx, ry, rz) : (k0 * (k0 - 1)) / k1;
+};
+const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+
+// one hemisphere (s = ±1); z is front, y is up
+const LOBES = [
+  [0.37, 0.05, -0.05, 0.4, 0.5, 0.88],   // main cerebral mass
+  [0.34, 0.0, 0.45, 0.37, 0.45, 0.52],   // frontal lobe
+  [0.31, -0.02, -0.62, 0.3, 0.33, 0.42], // occipital lobe
+  [0.42, -0.3, 0.0, 0.23, 0.19, 0.62],   // temporal lobe
+];
+function hemi(x, y, z, s) {
+  const L = LOBES;
+  let up = smin(smin(ell(x, y, z, s * L[0][0], L[0][1], L[0][2], L[0][3], L[0][4], L[0][5]), ell(x, y, z, s * L[1][0], L[1][1], L[1][2], L[1][3], L[1][4], L[1][5]), 0.14),
+    ell(x, y, z, s * L[2][0], L[2][1], L[2][2], L[2][3], L[2][4], L[2][5]), 0.14);
+  up = Math.max(up, -(y + 0.2));                         // flat underside of frontal/occipital
+  const tp = ell(x, y, z, s * L[3][0], L[3][1], L[3][2], L[3][3], L[3][4], L[3][5]);
+  // Sylvian fissure: a sharp seam at the front, blending smoothly into the parietal/occipital at the back
+  const k = 0.02 + 0.22 * Math.min(1, Math.max(0, (-z + 0.05) / 0.45));
+  const d = Math.max(smin(up, tp, k), 0.022 - s * x);   // medial wall -> longitudinal fissure
+  return [d, up, tp];
+}
+
+function brainSampler(R) {
+  const noise = perlinFactory(R);
+  const fold = (x, y, z) => {
+    const f = 4.1;
+    const wx = noise(x * 1.7 + 11, y * 1.7, z * 1.7) * 0.55, wy = noise(x * 1.7, y * 1.7 + 23, z * 1.7) * 0.55, wz = noise(x * 1.7, y * 1.7, z * 1.7 + 37) * 0.55;
+    return noise((x + wx) * f, (y + wy) * f, (z + wz) * f) + 0.35 * noise(x * f * 2.1, y * f * 2.1, z * f * 2.1);
+  };
+  const gauss = () => Math.sqrt(-2 * Math.log(R() + 1e-9)) * Math.cos(6.2831853 * R());
+  const dir = () => { let x, y, z, l; do { x = gauss(); y = gauss(); z = gauss(); l = Math.hypot(x, y, z); } while (l < 1e-6); return [x / l, y / l, z / l]; };
+  const LW = [45, 20, 12, 23];
+
+  function cerebrum() {
+    for (;;) {
+      const s = R() < 0.5 ? -1 : 1;
+      let r = R() * 100, k = 0; while (r > LW[k]) { r -= LW[k]; k++; }
+      const L = LOBES[k], [dx, dy, dz] = dir();
+      let x = s * L[0] + dx * L[3], y = L[1] + dy * L[4], z = L[2] + dz * L[5];
+      if (Math.abs(fold(x, y, z)) < 0.05) continue;       // cheap early reject (folds vary slowly)
+      let g = [0, 0, 0], d = 0;
+      for (let it = 0; it < 3; it++) {                    // project onto the hemisphere surface
+        const e = 0.002;
+        d = hemi(x, y, z, s)[0];
+        g = [(hemi(x + e, y, z, s)[0] - hemi(x - e, y, z, s)[0]) / (2 * e), (hemi(x, y + e, z, s)[0] - hemi(x, y - e, z, s)[0]) / (2 * e), (hemi(x, y, z + e, s)[0] - hemi(x, y, z - e, s)[0]) / (2 * e)];
+        const gg = g[0] * g[0] + g[1] * g[1] + g[2] * g[2] || 1;
+        x -= (d * g[0]) / gg; y -= (d * g[1]) / gg; z -= (d * g[2]) / gg;
+      }
+      const [dd, up, tp] = hemi(x, y, z, s);
+      if (Math.abs(dd) > 0.01) continue;
+      const gl = Math.hypot(g[0], g[1], g[2]) || 1, nx = g[0] / gl, ny = g[1] / gl, nz = g[2] / gl;
+      let lum = 1;
+      const medial = s * x < 0.03;
+      if (medial) { if (R() < 0.75) continue; lum = 0.35; }
+      if (Math.abs(up - tp) < 0.035 && z > -0.05 && !medial) { if (R() < 0.8) continue; lum = 0.3; }            // Sylvian fissure
+      if (!medial && y > -0.16 && Math.abs(z - (0.06 - 0.32 * (y - 0.5))) < 0.022) { if (R() < 0.75) continue; lum = 0.4; } // central sulcus
+      const f = fold(x, y, z), a = Math.abs(f);
+      if (a < 0.075) continue;                            // sulci: dark channels between gyri
+      const crown = Math.min(1, (a - 0.075) / 0.22);      // 0 at the gyrus edge, 1 on its crown
+      const sink = 0.05 * (1 - crown);
+      lum *= 0.5 + 0.5 * crown;
+      return [x - nx * sink, y - ny * sink + 0.1, z - nz * sink, lum];
+    }
+  }
+  function cerebellum() {
+    for (;;) {
+      const [dx, dy, dz] = dir();
+      if (dy > 0.55) continue;                            // top is hidden under the occipital lobe
+      const x = dx * 0.46, y = -0.42 + dy * 0.19, z = -0.6 + dz * 0.3;
+      const band = (y + 0.035 * Math.sin(x * 7) + 0.02 * Math.sin(z * 9)) * 52;
+      if (band - Math.floor(band) < 0.38) continue;       // folia
+      if (Math.abs(x) < 0.035 && R() < 0.7) continue;     // vermis
+      return [x, y + 0.1, z, 0.7];
+    }
+  }
+  function stem() {
+    const t = R(), a = R() * 6.283;
+    const r = (0.115 - 0.05 * t) * (t < 0.25 ? 1 + 0.25 * Math.sin((t / 0.25) * Math.PI) : 1);
+    const cx = 0, cy = -0.3 - t * 0.46, cz = -0.2 - t * 0.12;
+    return [cx + Math.cos(a) * r, cy + 0.1, cz + Math.sin(a) * r * 0.85, 0.55];
+  }
+  return () => { const r = R(); return r < 0.89 ? cerebrum() : r < 0.975 ? cerebellum() : stem(); };
+}
+
 function buildBrain(N, M) {
   const R = rng(11);
   const gauss = () => Math.sqrt(-2 * Math.log(R() + 1e-9)) * Math.cos(6.2831853 * R());
@@ -179,28 +286,11 @@ function buildBrain(N, M) {
   const shapes = makeShapes(rng(5));
   const pos = new Float32Array(N * 3), tgt = new Float32Array(N * 3), grp = new Float32Array(N), seed = new Float32Array(N);
 
+  const sample = brainSampler(rng(17));
+  const lum = new Float32Array(N);
   for (let i = 0; i < N; i++) {
-    let x, y, z;
-    const r = R();
-    if (r < 0.84) {
-      const s = R() < 0.5 ? -1 : 1;
-      const [dx, dy, dz] = dir();
-      const gy = 0.06 * Math.sin(dx * 9 + dy * 7 + Math.sin(dz * 6) * 2) * Math.sin(dz * 11 + dy * 5);
-      const rad = (1 - 0.2 * Math.pow(R(), 3)) * (1 + gy);
-      let lx = dx * 0.44 * rad; y = dy * 0.6 * rad; z = dz * 0.94 * rad;
-      if (y < -0.12) y = -0.12 + (y + 0.12) * 0.55;
-      if (y < 0.05 && z > -0.35 && z < 0.6) lx *= 1.1;
-      lx = Math.max(lx * s, -0.4) * s;
-      x = s * 0.42 + lx;
-    } else if (r < 0.96) {
-      const [dx, dy, dz] = dir();
-      const rad = 1 - 0.25 * Math.pow(R(), 2);
-      x = dx * 0.52 * rad; y = -0.5 + dy * 0.24 * rad; z = -0.62 + dz * 0.3 * rad;
-      y = Math.round(y * 34) / 34 + (R() - 0.5) * 0.012;
-    } else {
-      const t = R(), a = R() * 6.283, rr = 0.09 * Math.sqrt(R());
-      x = Math.cos(a) * rr; y = -0.55 - t * 0.45; z = -0.25 - t * 0.12 + Math.sin(a) * rr;
-    }
+    const [x, y, z, l] = sample();
+    lum[i] = l;
     pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
     const g = i % 6;
     const p = shapes[g]();
@@ -233,7 +323,7 @@ function buildBrain(N, M) {
     d.sort((a, b) => a[0] - b[0]);
     nb.push(d.slice(0, 6).map((e) => e[1]));
   }
-  return { pos, tgt, grp, seed, aN, aR, neu, nb };
+  return { pos, tgt, grp, seed, lum, aN, aR, neu, nb };
 }
 
 function hex(c) { const n = parseInt(c.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; }
@@ -244,7 +334,7 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
 
   const small = matchMedia('(max-width: 860px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
   const coarse = matchMedia('(pointer: coarse)').matches;
-  const N = small ? 15000 : 33000, M = 480;
+  const N = small ? 20000 : 46000, M = 480;
   const B = buildBrain(N, M);
 
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
@@ -257,7 +347,7 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
 
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
   const attr = (name, data, size) => { const loc = gl.getAttribLocation(prog, name); if (loc < 0) return; const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); };
-  attr('aA', B.pos, 3); attr('aB', B.tgt, 3); attr('aG', B.grp, 1); attr('aN', B.aN, 1); attr('aR', B.aR, 1); attr('aS', B.seed, 1);
+  attr('aA', B.pos, 3); attr('aB', B.tgt, 3); attr('aG', B.grp, 1); attr('aN', B.aN, 1); attr('aR', B.aR, 1); attr('aS', B.seed, 1); attr('aL', B.lum, 1);
 
   const U = {}; ['uRot', 'uOff', 'uScale', 'uLobe', 'uMorph', 'uIntro', 'uTime', 'uAspect', 'uFocal', 'uDist', 'uSize', 'uRing', 'uCol', 'uHot', 'uAct', 'uMouse'].forEach((n) => (U[n] = gl.getUniformLocation(prog, n)));
   gl.uniform3fv(U.uCol, COLS.flatMap(hex));
@@ -276,7 +366,7 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
     else { Rx = Math.min(2.55, halfW * 0.72); Rz = 1.55; Zc = 0.6; Cy = -halfH * 0.06; lobe = 0.6; }
     if (aspect < 0.9 && H < 700) { Cy = halfH * 0.0; lobe *= 0.88; }
     gl.uniform1f(U.uAspect, aspect); gl.uniform1f(U.uFocal, F); gl.uniform1f(U.uDist, D);
-    gl.uniform1f(U.uSize, (small ? 10.5 : 11) * dpr * Math.max(0.8, Math.min(1.25, H / 900)));
+    gl.uniform1f(U.uSize, (small ? 7.5 : 11) * dpr * Math.max(0.8, Math.min(1.25, H / 900)));
     gl.uniform1f(U.uLobe, lobe);
   }
   layout();
@@ -308,13 +398,13 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
   // --- view state ---
   let morph = 0, spinScroll = 0, spinDrag = 0, spinVel = 0, intro = reduce ? 1 : 0, visible = true;
   let mx = 0, my = 0, mOn = 0, mTarget = 0, tx = 0, ty = 0;
-  let yaw = 0, pitch = -0.18, yawVel = 0, pitchVel = 0;
+  let yaw = 0, pitch = -0.26, yawVel = 0, pitchVel = 0;
   const rot = new Float32Array(9), ring = new Float32Array(18), hot = new Float32Array(6);
   let front = -1;
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
   function rotation(t) {
-    const th = Math.PI / 2 + 0.25 + yaw + (reduce ? 0 : 0.3 * Math.sin(t * 0.16)) + tx * 0.2;
+    const th = Math.PI / 2 + 0.14 + yaw + (reduce ? 0 : 0.3 * Math.sin(t * 0.16)) + tx * 0.2;
     const ph = pitch + ty * 0.12;
     const cy = Math.cos(th), sy = Math.sin(th), cx = Math.cos(ph), sx = Math.sin(ph);
     rot.set([cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy]);
@@ -434,7 +524,7 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
     const t = (tms - t0) / 1000;
     if (!reduce) { step(dt); intro = Math.min(1, intro + dt / 2.4); }
     if (!drag) {
-      yaw += yawVel; yawVel *= 0.94; pitch += pitchVel; pitchVel *= 0.9; pitch += (-0.18 - pitch) * 0.01;
+      yaw += yawVel; yawVel *= 0.94; pitch += pitchVel; pitchVel *= 0.9; pitch += (-0.26 - pitch) * 0.01;
       spinDrag += spinVel; spinVel *= 0.9;
       if (Math.abs(spinVel) < 0.002) { const target = Math.round(spin() / STEP) * STEP - spinScroll; spinDrag += (target - spinDrag) * 0.08; }
     }
