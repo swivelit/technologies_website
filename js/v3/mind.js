@@ -18,17 +18,22 @@ void main(){
   pa *= 1. + (1. - uIntro) * (1.6 + aS * 3.2);
 
   vec3 b = aB;
-  if (g == 0) b.y *= .72 + .28 * abs(sin(uTime * 3.1 + b.x * 9.) * cos(uTime * 1.7 - b.x * 5.));
+  float ph = fract(uTime * 1.05);
+  float beat = exp(-pow((ph - .06) / .045, 2.)) + .65 * exp(-pow((ph - .27) / .05, 2.));   // lub-dub
+  float halo = g == 0 && length(aB) > .44 ? 1. : 0.;
+  if (g == 0) { float r = length(b); b *= 1. + beat * (r < .3 ? .22 : .1) + halo * (.12 + beat * .3) + .012 * sin(r * 40. - uTime * 6.); }
   if (g == 4) b.xy = r2(uTime * .5) * b.xy;
   if (g == 3) b *= 1. + .035 * sin(uTime * 1.6);
-  float yaw = sin(uTime * .45 + float(g) * 1.3) * (g == 0 ? .3 : .6) + uHot[g] * sin(uTime * 2.) * .2;
+  float yaw = (g == 0 ? uTime * .35 : sin(uTime * .45 + float(g) * 1.3) * .6) + uHot[g] * sin(uTime * 2.) * .2;
   b.xz = r2(yaw) * b.xz;
   b.yz = r2(-.22) * b.yz;
   vec3 pb = uRing[g] + b * uLobe * (1. + uHot[g] * .3);
 
   float m = smoothstep(0., 1., clamp((uMorph - aS * .3) / .7, 0., 1.));
   vec3 p = mix(pa, pb, m);
-  p.z += sin(m * 3.14159) * (aS - .35) * 1.6;
+  float burst = sin(m * 3.14159);
+  p += normalize(aA + vec3(1e-3)) * burst * (.22 + aS * .55);
+  p.z += burst * (aS - .35) * 1.1;
   p += .005 * (1. - m * .7) * vec3(sin(uTime * 1.3 + aS * 40.), cos(uTime * 1.1 + aS * 31.), sin(uTime * .9 + aS * 17.));
 
   vec2 d = p.xy - uMouse.xy;
@@ -41,6 +46,7 @@ void main(){
   vec3 base = mix(vec3(.58, .68, 1.), uCol[g], m * .95);
   vec3 fire = mix(vec3(.8, .95, 1.), uCol[g] * 1.25 + .2, m);
   vC = (base * mix(aL, 1., m) * (.5 + .3 * aS + m * (.08 + uHot[g] * .2)) + fire * (act * 1.7 + md * .8)) * fog;
+  if (g == 0) { vC += uCol[0] * m * beat * (.35 + uHot[0] * .35) * fog; vC *= 1. - halo * m * (.55 - beat * .35); }
 
   float z = uDist - p.z;
   gl_Position = vec4(p.x * uFocal / uAspect, p.y * uFocal, 0., z);
@@ -73,14 +79,12 @@ function makeShapes(R) {
   const pick = (w) => { const tot = w.reduce((a, b) => a + b, 0); let s = 0; const r = R() * tot; for (let i = 0; i < w.length; i++) { s += w[i]; if (r <= s) return i; } return w.length - 1; };
   const tube = (x, y, z, rad) => { const a = R() * 6.283, r = rad * (0.7 + 0.3 * R()); return [x + Math.cos(a) * r * (R() < 0.5 ? 1 : 0.6), y + Math.sin(a) * r, z + Math.cos(a + 1.57) * r]; };
 
-  // Swico: voice equalizer
-  const bars = Array.from({ length: 9 }, (_, i) => ({ x: (i - 4) * 0.125, h: 0.2 + 0.66 * Math.exp(-(((i - 4) / 2.6) ** 2)) * (0.8 + 0.2 * Math.cos(i * 2.3)) }));
-  const bw = bars.map((v) => v.h);
-  const eq = () => {
-    const b = bars[pick(bw)], w = 0.026;
-    let x = (R() * 2 - 1) * w, z = (R() * 2 - 1) * w; const y = (R() - 0.5) * b.h;
-    if (R() < 0.5) x = Math.sign(x) * w; else z = Math.sign(z) * w;
-    return [b.x + x, y, z];
+  // Swico: particle orb with a heartbeat (shell, bright core, pulse halo)
+  const orb = () => {
+    const k = pick([62, 20, 18]);
+    const u = R() * 2 - 1, a = R() * 6.283, q = Math.sqrt(1 - u * u);
+    const r = k === 0 ? 0.4 + (R() - 0.5) * 0.02 : k === 1 ? 0.17 * Math.cbrt(R()) : 0.46 + R() * 0.04;  // shell, core, pulse halo
+    return [q * Math.cos(a) * r, u * r, q * Math.sin(a) * r];
   };
 
   // Good One: price tag with string
@@ -171,7 +175,7 @@ function makeShapes(R) {
     }
     const a = R() * 6.283, r = 0.27 * Math.sqrt(R()); return [cx + Math.cos(a) * r, cy + Math.sin(a) * r, (R() * 2 - 1) * 0.01];
   };
-  return [eq, tag, basket, lotus, gear, mag];
+  return [orb, tag, basket, lotus, gear, mag];
 }
 
 
@@ -503,7 +507,9 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
   function onScroll() {
     const r = split.getBoundingClientRect();
     const p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - innerHeight)));
-    morph = smooth(0.06, 0.36, p);
+    // dispersal begins with the first scroll out of the hero and completes ~30% into the pinned stage
+    const lead = (innerHeight - r.top) / (innerHeight + (r.height - innerHeight) * 0.3);
+    morph = smooth(0.04, 1, lead);
     spinScroll = smooth(0.4, 0.97, p) * STEP * 5;
     split.style.setProperty('--head', smooth(0.03, 0.22, p).toFixed(3));
     split.style.setProperty('--focus', smooth(0.3, 0.42, p).toFixed(3));
