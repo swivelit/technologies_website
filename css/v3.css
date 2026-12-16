@@ -342,11 +342,9 @@ main,.foot{position:relative;z-index:1;overflow-x:clip}
   body.has-cursor input,body.has-cursor textarea{cursor:text}
   .cursor{display:block;position:fixed;left:0;top:0;z-index:200;pointer-events:none;mix-blend-mode:difference}
   .cursor i{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#fff;transform:translate3d(var(--cx),var(--cy),0)}
-  .cursor::before{content:attr(data-label);position:absolute;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:1px solid rgba(255,255,255,.8);
-    transform:translate3d(var(--rx),var(--ry),0) scale(var(--rs,1));transition:transform .18s cubic-bezier(.2,.7,.2,1),background .2s,border-color .2s;
-    display:grid;place-items:center;font:600 5px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;color:#000}
+  .cursor::before{content:"";position:absolute;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:1px solid rgba(255,255,255,.8);
+    transform:translate3d(var(--rx),var(--ry),0) scale(var(--rs,1));transition:transform .18s cubic-bezier(.2,.7,.2,1),background .2s,border-color .2s;}
   .cursor.is-hover::before{--rs:1.7;background:#fff;border-color:#fff}
-  .cursor.is-label::before{--rs:2.2;background:#fff;border-color:#fff}
 }
 
 /* footer: extruded 3D wordmark */

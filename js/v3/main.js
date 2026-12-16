@@ -425,10 +425,7 @@ if (fine && !reduce) {
   addEventListener('pointerover', (e) => {
     const t = e.target;
     const hover = t.closest('a,button,label,.chips span');
-    const dragZone = !hover && (t.closest('#stage') || t.closest('#hero'));
     cur.classList.toggle('is-hover', !!hover);
-    cur.classList.toggle('is-label', !!dragZone);
-    cur.dataset.label = dragZone ? 'drag' : '';
   });
   document.addEventListener('pointerleave', () => cur.style.opacity = 0);
   document.addEventListener('pointerenter', () => cur.style.opacity = 1);
