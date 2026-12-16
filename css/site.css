@@ -787,9 +787,8 @@ html.gl .scene--hero .scene__hold::before {
   object-fit: cover; object-position: center;
   opacity: 0; transition: opacity 0.9s ease;
 }
-/* <picture> wrappers are layout-transparent so the absolutely-stacked gallery
-   imgs (and the founder's object-fit img) behave exactly as bare <img> did */
-.device__sc picture, .founder__photo picture { display: contents; }
+/* Keep the stacked gallery images positioned against the device screen. */
+.device__sc picture { display: contents; }
 .device__sc img.is-active,
 .device__sc > img:only-child,
 .device__sc > picture:only-child > img { opacity: 1; }
@@ -876,73 +875,45 @@ html.gl .scene--hero .scene__hold::before {
 .mv-grid p em { font-style: normal; color: var(--dim); }
 
 /* ---------- team ---------- */
-/* the founder reads as the lead — a wider portrait frame than the support cards */
-.founder {
-  margin-top: 44px;
-  display: grid; grid-template-columns: minmax(0, 300px) 1fr;
-  gap: clamp(28px, 4.5vw, 64px); align-items: center;
+.team-grid, .founder {
+  width: min(100%, 1020px);
+  margin-top: clamp(30px, 4vw, 48px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(16px, 2.5vw, 28px);
 }
-/* portrait 4/5 frame (real photo is 1080x1350) with object-fit: cover so JEY.png
-   is never squeezed. A fine-pointer tilt (--tiltX/--tiltY set by chrome.js) plus
-   the site's accent rim + scanline language; reduced-motion leaves it static. */
-.founder__photo {
-  position: relative;
+.team-card picture {
+  display: block;
   aspect-ratio: 4 / 5;
   border-radius: 16px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  transform: perspective(1000px) rotateY(var(--tiltX, 0deg)) rotateX(var(--tiltY, 0deg));
+  background: var(--bg-2);
   transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.55s;
-  will-change: transform;
-}
-.founder__photo img {
-  width: 100%; height: 100%;
-  object-fit: cover; object-position: center 18%;
-  filter: grayscale(1) contrast(1.05);
-  transition: filter 0.5s, transform 0.6s ease;
-}
-.founder__photo:hover { box-shadow: 0 0 80px -18px rgba(59, 130, 246, 0.6); }
-.founder__photo:hover img { filter: grayscale(0.12) contrast(1.02); transform: scale(1.04); }
-/* neutral rim + lower fade — no scanline. The team section's --accent is green,
-   so the frame stays a neutral hairline rather than reading as a green tint. */
-.founder__photo::before {
-  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--line);
-  background: linear-gradient(180deg, transparent 60%, rgba(5, 6, 10, 0.5));
-}
-.founder h3 { font-size: clamp(1.3rem, 2.4vw, 2rem); }
-.founder .role { color: var(--ember); margin: 10px 0 16px; }
-.founder p { color: var(--faint); font-size: 0.88rem; line-height: 1.75; max-width: 68ch; }
-.founder p + p { margin-top: 12px; }
-
-/* support team — capped width + portrait 4/5 figures (matching the founder),
-   so the three cards stay proportional and never out-size the lead photo */
-.team-grid {
-  margin-top: 48px;
-  display: grid; grid-template-columns: repeat(3, 1fr);
-  gap: clamp(16px, 2.5vw, 28px);
-  max-width: 800px;
-}
-.team-card { position: relative; }
-.team-card figure {
-  aspect-ratio: 4 / 5; overflow: hidden; border-radius: 14px;
-  border: 1px solid var(--line);
 }
 .team-card img {
   width: 100%; height: 100%; object-fit: cover;
-  filter: grayscale(1) contrast(1.06) brightness(0.92);
-  transition: filter 0.55s, transform 0.55s;
+  transition: transform 0.55s ease;
 }
-.team-card:hover img { filter: grayscale(0.1) brightness(1); transform: scale(1.035); }
-.team-card::after {
-  content: ""; position: absolute; inset: 0; border-radius: 14px;
-  box-shadow: 0 0 80px -20px rgba(59, 130, 246, 0);
-  transition: box-shadow 0.55s; pointer-events: none;
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .founder__photo {
+    transform: perspective(1000px) rotateY(var(--tiltX, 0deg)) rotateX(var(--tiltY, 0deg));
+  }
+  .team-card:hover picture { box-shadow: 0 14px 40px -20px rgba(30, 64, 130, 0.42); }
+  .team-card:hover img { transform: scale(1.025); }
 }
-.team-card:hover::after { box-shadow: 0 0 80px -20px rgba(59, 130, 246, 0.65); }
-.team-card h3 { margin-top: 16px; font-size: 1.02rem; font-weight: 600; }
-.team-card .role { color: var(--faint); font-size: 0.6rem; margin-top: 6px; }
+.team-card h3, .founder h3 {
+  font-size: clamp(1.1rem, 1.8vw, 1.5rem);
+  font-weight: 600; line-height: 1.2;
+}
+.team-card h3 { margin-top: 16px; }
+.team-card .role {
+  color: var(--dim); margin-top: 6px;
+  font-size: 0.7rem; letter-spacing: 0.08em; text-wrap: balance;
+}
+.founder { border-top: 1px solid var(--line); padding-top: 28px; }
+.founder > div { grid-column: span 2; }
+.founder p { color: var(--dim); font-size: 0.94rem; line-height: 1.7; }
+.founder p + p { margin-top: 12px; }
 
 .stat-strip {
   margin-top: 64px;
@@ -1445,8 +1416,6 @@ html.no-gl .scene--contact::before {
   .form select {
     min-width: 0;
   }
-  .founder { grid-template-columns: 1fr; align-items: start; }
-  .founder__photo { width: min(100%, 300px); }
   .stat-strip { grid-template-columns: repeat(2, 1fr); gap: 18px 0; }
   .why-list li > *,
   .mv-grid article,
@@ -1524,11 +1493,13 @@ html.no-gl .scene--contact::before {
   .brand__sub { display: none; }
   .feature-list { grid-template-columns: 1fr; }
   .industry-grid { grid-template-columns: 1fr; }
-  /* stacked: founder stays the larger lead, team drops to a 2-up of smaller
-     cards so they never out-size the founder photo */
-  .team-grid { grid-template-columns: 1fr 1fr; max-width: 420px; gap: 14px; }
+  .team-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 16px; }
+  .team-card:first-child { grid-column: 1 / -1; width: min(100%, 340px); justify-self: center; }
+  .team-card { text-align: center; }
+  .team-card h3 { margin-top: 12px; }
+  .team-card .role { font-size: 0.68rem; letter-spacing: 0.05em; }
   .founder { grid-template-columns: 1fr; }
-  .founder__photo { max-width: 300px; }
+  .founder > div { grid-column: auto; }
   .mv-grid article:nth-child(2) { justify-self: start; text-align: left; }
   .ogrid { grid-template-columns: 1fr; }
   .why-list li { grid-template-columns: 1fr; gap: 8px; }
