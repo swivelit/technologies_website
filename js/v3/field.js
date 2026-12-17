@@ -114,6 +114,7 @@ export function startField(canvas, host, reduce, onRipple) {
   });
 
   let raf = 0, last = 0, on = false, nextAuto = 1;
+  const api = { tilt(x, y) { mx = x * 3; mz = -0.6 - y * 1.6; mT = 1; } };
   const frame = (ms) => {
     const dt = last ? Math.min(0.05, (ms - last) / 1000) : 0; last = ms;
     if (!reduce) t += dt;
@@ -128,5 +129,5 @@ export function startField(canvas, host, reduce, onRipple) {
     on = e.isIntersecting;
     if (on && !raf) { last = 0; raf = requestAnimationFrame(frame); }
   }).observe(canvas);
-  return true;
+  return api;
 }

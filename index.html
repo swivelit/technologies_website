@@ -70,6 +70,7 @@
         </div>
       </div>
       <p class="hero__hint" id="hint"><span class="hint__dot"></span>Drag to rotate the mind. Click to fire a thought.</p>
+      <button class="btn btn--sm btn--ghost gyro" id="gyroBtn" type="button" hidden>Enable 3D tilt</button>
       <div class="hero__scroll" aria-hidden="true"><span></span></div>
     </section>
 
@@ -273,7 +274,7 @@
           <p>Swivel Technologies is a fast-growing technology company in Chennai. We build and run our own platforms, and partner with businesses to create technology that improves efficiency, drives growth and lasts. Backed by Jey Groups, we focus on quality, sustainability and long-term value.</p>
           <p>Our ambition is to become a global leader in artificial intelligence, automation and digital transformation, starting with problems we can see from our own city: how people shop, heal, work and make things.</p>
         </div>
-        <ul class="sectors"><li>Healthcare</li><li>Education</li><li>Retail</li><li>Manufacturing</li><li>Enterprise</li><li>Consumer AI</li></ul>
+        <div class="ring" aria-label="Sectors we build for"><ul class="ring__in" style="--n:10"><li style="--i:0">Healthcare</li><li style="--i:1">Education</li><li style="--i:2">Retail</li><li style="--i:3">Manufacturing</li><li style="--i:4">Enterprise</li><li style="--i:5">Consumer AI</li><li style="--i:6">Mental wellness</li><li style="--i:7">Commerce</li><li style="--i:8">Vision QA</li><li style="--i:9">Voice AI</li></ul></div>
 
         <div class="why">
           <h3>Why teams work with Swivel</h3>
@@ -376,9 +377,11 @@
       <p>Building the future, one intelligent product at a time.</p>
       <nav aria-label="Footer"><a href="#work">Products</a><a href="#about">Company</a><a href="career.html">Careers</a><a href="#contact">Contact</a></nav>
       <p>© <span id="year">2026</span> Swivel Technologies · Backed by Jey Groups</p>
+      <p class="egg">Psst: type “swivel” anywhere.</p>
     </div>
   </footer>
 
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="js/vendor/lenis.min.js" defer></script>
   <script type="module" src="js/v3/main.js"></script>
 </body>

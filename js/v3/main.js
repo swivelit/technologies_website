@@ -3,10 +3,12 @@ import { startField } from './field.js';
 import { createSound } from './sound.js';
 import { startLiquid } from './liquid.js';
 import { startWarp } from './warp.js';
+import { startGyro, startTrail, decode, odometer, startStorm } from './fx.js';
 
 let mindLoop = null;
 const sound = createSound(() => mindLoop?.t0 ?? null);
 let warp = null;
+let fieldApi = null;
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (s, r = document) => r.querySelector(s);
@@ -31,7 +33,7 @@ function whenVisible(el, on, off) {
     shown = g;
     const li = labels.find((l) => +l.dataset.g === g);
     fCat.textContent = li.querySelector('span').textContent;
-    fName.textContent = li.querySelector('b').textContent;
+    fName.textContent = li.querySelector('b').textContent; if (!reduce) decode(fName, fName.textContent, 480);
     fLine.textContent = li.dataset.line;
     fGo.href = '#' + li.dataset.id;
     fGo.textContent = 'Explore ' + li.querySelector('b').textContent;
@@ -74,7 +76,7 @@ if (matchMedia('(pointer: coarse)').matches) { const h = $('#hint'); if (h) h.la
 
 /* ---------- reveals ---------- */
 {
-  const groups = ['.hero__copy > *', '.prod__text > *', '.prod__vis > *', '.about__cols p', '.sectors', '.why h3', '.why li',
+  const groups = ['.hero__copy > *', '.prod__text > *', '.prod__vis > *', '.about__cols p', '.why h3', '.why li',
     '.vm > div', '.figs li', '.people li', '.story > *', '.careers__in > *', '.contact__in > *'];
   $$('.people li, .vm > div').forEach((el) => el.setAttribute('data-tilt', ''));
   groups.forEach((sel) => $$(sel).forEach((el, i) => { if (el.hasAttribute('data-tilt') || /^H[12]$/.test(el.tagName)) return; el.dataset.r = ''; el.style.setProperty('--d', `${Math.min(i % 6, 5) * 0.07}s`); }));
@@ -316,20 +318,8 @@ if (matchMedia('(pointer: coarse)').matches) { const h = $('#hint'); if (h) h.la
   else whenVisible(cv, () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } }, () => { cancelAnimationFrame(raf); raf = 0; });
 }
 
-/* ---------- figures count up ---------- */
-{
-  const fmt = (n) => n.toLocaleString('en-IN');
-  $$('.figs b[data-count]').forEach((b) => {
-    const to = +b.dataset.count, suf = b.dataset.suffix || '';
-    if (reduce) return;
-    whenVisible(b, () => {
-      if (b.dataset.done) return; b.dataset.done = 1;
-      const t0 = performance.now();
-      const step = (t) => { const k = Math.min(1, (t - t0) / 1400), e = 1 - Math.pow(1 - k, 3); b.textContent = fmt(Math.round(to * e)) + suf; if (k < 1) requestAnimationFrame(step); };
-      requestAnimationFrame(step);
-    });
-  });
-}
+/* ---------- figures roll in on 3D odometers ---------- */
+$$('.figs b[data-count]').forEach((b) => odometer(b, reduce));
 
 /* ---------- contact (EmailJS, same account as before) ---------- */
 {
@@ -503,8 +493,8 @@ if (fine && !reduce) {
 
 /* ---------- footer field ---------- */
 {
-  const ok = startField($('#field'), $('#foot'), reduce, (x) => sound.ripple(x));
-  if (!ok) $('#field').remove();
+  fieldApi = startField($('#field'), $('#foot'), reduce, (x) => sound.ripple(x));
+  if (!fieldApi) $('#field').remove();
   if (matchMedia('(pointer: coarse)').matches) $('#fieldHint').textContent = 'Touch the field. Every idea starts as a ripple.';
 }
 
@@ -545,6 +535,37 @@ addEventListener('load', () => {
     const on = await sound.toggle();
     btn.setAttribute('aria-pressed', String(on));
     btn.querySelector('span').textContent = on ? 'Sound on' : 'Sound';
+  });
+}
+
+/* ---------- gyroscope, sparks, decode, storm ---------- */
+if (!reduce) {
+  const tilts = $$('[data-tilt]'), foot = $('#foot');
+  startGyro({
+    askButton: $('#gyroBtn'),
+    onTilt: (x, y) => {
+      mindLoop?.tilt(x, y);
+      const vh = innerHeight;
+      if (fieldApi && foot.getBoundingClientRect().top < vh) fieldApi.tilt(x, y);
+      tilts.forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > vh) return;
+        const k = el.dataset.tilt === 'deep' ? 16 : el.dataset.tilt === 'soft' ? 7 : 11;
+        el.style.setProperty('--ry3', (x * k).toFixed(2) + 'deg'); el.style.setProperty('--rx3', (-y * k * 0.8).toFixed(2) + 'deg');
+        el.style.setProperty('--gx', (50 + x * 50).toFixed(1) + '%'); el.style.setProperty('--gy', (50 + y * 50).toFixed(1) + '%');
+        el.style.setProperty('--go', Math.min(1, Math.abs(x) + Math.abs(y)).toFixed(2));
+      });
+    },
+  });
+  startTrail();
+  if (matchMedia('(hover: hover)').matches) $$('.nav__links a, .foot nav a').forEach((a) => a.addEventListener('pointerenter', () => decode(a, a.dataset.text || a.textContent, 380)));
+  const toast = $('#toast');
+  startStorm(() => {
+    mindLoop?.storm();
+    for (let i = 0; i < 6; i++) setTimeout(() => sound.fire(), i * 110);
+    toast.textContent = 'Neural storm unleashed. Scroll up to watch it.';
+    if ($('#split').getBoundingClientRect().bottom > 0) toast.textContent = 'Neural storm unleashed.';
+    toast.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => toast.classList.remove('on'), 2600);
   });
 }
 
