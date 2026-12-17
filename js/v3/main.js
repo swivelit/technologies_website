@@ -3,7 +3,7 @@ import { startField } from './field.js';
 import { createSound } from './sound.js';
 import { startLiquid } from './liquid.js';
 import { startWarp } from './warp.js';
-import { startGyro, startTrail, decode, odometer, startStorm } from './fx.js';
+import { startGyro, startTrail, decode, startStorm } from './fx.js';
 
 let mindLoop = null;
 const sound = createSound(() => mindLoop?.t0 ?? null);
@@ -77,7 +77,7 @@ if (matchMedia('(pointer: coarse)').matches) { const h = $('#hint'); if (h) h.la
 /* ---------- reveals ---------- */
 {
   const groups = ['.hero__copy > *', '.prod__text > *', '.prod__vis > *', '.about__cols p', '.why h3', '.why li',
-    '.vm > div', '.figs li', '.people li', '.story > *', '.careers__in > *', '.contact__in > *'];
+    '.vm > div', '.people li', '.story > *', '.careers__in > *', '.contact__in > *'];
   $$('.people li, .vm > div').forEach((el) => el.setAttribute('data-tilt', ''));
   groups.forEach((sel) => $$(sel).forEach((el, i) => { if (el.hasAttribute('data-tilt') || /^H[12]$/.test(el.tagName)) return; el.dataset.r = ''; el.style.setProperty('--d', `${Math.min(i % 6, 5) * 0.07}s`); }));
   const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
@@ -318,9 +318,6 @@ if (matchMedia('(pointer: coarse)').matches) { const h = $('#hint'); if (h) h.la
   else whenVisible(cv, () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } }, () => { cancelAnimationFrame(raf); raf = 0; });
 }
 
-/* ---------- figures roll in on 3D odometers ---------- */
-$$('.figs b[data-count]').forEach((b) => odometer(b, reduce));
-
 /* ---------- contact (EmailJS, same account as before) ---------- */
 {
   const EMAILJS = { sdk: 'https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js', key: '-7wkbGnC_50wjRavn', service: 'service_8unkljg', template: 'template_7bvvb7l' };
@@ -428,7 +425,7 @@ if (fine && !reduce) {
 /* ---------- kinetic type ---------- */
 {
   // split headings into words that assemble in 3D
-  const heads = $$('.prod h2, .about .statement, .group h2, .team h2, .careers h2, .contact h2, .foot__cta h2, .split__head h2');
+  const heads = $$('.prod h2, .about .statement, .team h2, .careers h2, .contact h2, .foot__cta h2, .split__head h2');
   heads.forEach((h) => {
     h.setAttribute('aria-label', h.textContent.replace(/\s+/g, ' ').trim());
     let i = 0;
