@@ -1,5 +1,12 @@
 import { startMind } from './mind.js';
 import { startField } from './field.js';
+import { createSound } from './sound.js';
+import { startLiquid } from './liquid.js';
+import { startWarp } from './warp.js';
+
+let mindLoop = null;
+const sound = createSound(() => mindLoop?.t0 ?? null);
+let warp = null;
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (s, r = document) => r.querySelector(s);
@@ -31,13 +38,14 @@ function whenVisible(el, on, off) {
     focus.style.setProperty('--fc', `var(${colours[g]})`);
     focus.classList.remove('swap'); void focus.offsetWidth; focus.classList.add('swap');
   };
-  const onGo = (g) => { const li = labels.find((l) => +l.dataset.g === g); const el = $('#' + li.dataset.id); window.__lenis ? window.__lenis.scrollTo(el, { offset: -96 }) : el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); };
+  const onGo = (g) => { const li = labels.find((l) => +l.dataset.g === g); const el = $('#' + li.dataset.id); warp ? warp.run(el) : el.scrollIntoView(); };
   let ok = false;
   try {
-    ok = !!startMind({
-      canvas, hero: $('#hero'), split: $('#split'), stage: $('#stage'), labels, onFront, onGo, reduce,
+    mindLoop = startMind({
+      canvas, hero: $('#hero'), split: $('#split'), stage: $('#stage'), labels, onFront: (g) => { sound.focus(g === 0); onFront(g); }, onGo, onFire: () => sound.fire(), reduce,
       onFail: () => document.documentElement.classList.add('no-gl'),
     });
+    ok = !!mindLoop;
   } catch (e) { console.warn('[mind]', e); }
   if (!ok) document.documentElement.classList.add('no-gl');
 }
@@ -495,7 +503,7 @@ if (fine && !reduce) {
 
 /* ---------- footer field ---------- */
 {
-  const ok = startField($('#field'), $('#foot'), reduce);
+  const ok = startField($('#field'), $('#foot'), reduce, (x) => sound.ripple(x));
   if (!ok) $('#field').remove();
   if (matchMedia('(pointer: coarse)').matches) $('#fieldHint').textContent = 'Touch the field. Every idea starts as a ripple.';
 }
@@ -508,7 +516,7 @@ addEventListener('load', () => {
   const tick = (t) => { lenis.raf(t); requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
   document.addEventListener('click', (e) => {
-    const a = e.target.closest('a[href^="#"]');
+    const a = e.target.closest('.pnav a[href^="#"]');
     if (!a || a.getAttribute('href').length < 2) return;
     const el = document.querySelector(a.getAttribute('href'));
     if (!el) return;
@@ -516,5 +524,28 @@ addEventListener('load', () => {
     lenis.scrollTo(el, { offset: -96 });
   });
 });
+
+/* ---------- section warp, liquid screenshots, sound ---------- */
+{
+  const menu = $('#menu'), burger = $('#burger');
+  warp = startWarp({
+    reduce,
+    onStart: () => {
+      sound.whoosh();
+      if (!menu.hidden) { menu.hidden = true; burger.setAttribute('aria-expanded', 'false'); document.body.style.overflow = ''; }
+    },
+    jump: (el) => {
+      if (window.__lenis) window.__lenis.scrollTo(el, { offset: el === document.body ? 0 : -96, immediate: true, force: true });
+      else window.scrollTo({ top: el === document.body ? 0 : el.getBoundingClientRect().top + scrollY - 96, behavior: 'instant' });
+    },
+  });
+  if (!reduce) startLiquid();
+  const btn = $('#sound');
+  btn.addEventListener('click', async () => {
+    const on = await sound.toggle();
+    btn.setAttribute('aria-pressed', String(on));
+    btn.querySelector('span').textContent = on ? 'Sound on' : 'Sound';
+  });
+}
 
 $('#year').textContent = new Date().getFullYear();

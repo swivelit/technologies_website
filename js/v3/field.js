@@ -50,7 +50,7 @@ void main(){
 const COLS = ['#8a7dff', '#ff6b2c', '#ff4d5e', '#ff78b9', '#2fd4bd', '#ffb224'];
 const hex = (c) => { const n = parseInt(c.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
 
-export function startField(canvas, host, reduce) {
+export function startField(canvas, host, reduce, onRipple) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true });
   if (!gl) return false;
   const small = matchMedia('(max-width: 860px)').matches;
@@ -110,6 +110,7 @@ export function startField(canvas, host, reduce) {
   host.addEventListener('pointerdown', (e) => {
     if (e.target.closest('a,button')) return;
     const [x, z] = toPlane(e.clientX, e.clientY); ripple(x, z, 1.4); lastRip = t;
+    onRipple?.(Math.min(1, Math.max(0, (x + 3.6) / 7.2)));
   });
 
   let raf = 0, last = 0, on = false, nextAuto = 1;

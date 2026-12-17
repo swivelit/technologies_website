@@ -332,7 +332,7 @@ function buildBrain(N, M) {
 
 function hex(c) { const n = parseInt(c.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; }
 
-export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, reduce, onFail }) {
+export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, onFire, reduce, onFail }) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
   if (!gl) { onFail(); return null; }
 
@@ -496,7 +496,7 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
       const dx = p[0] * sc + ox - mx, dy = p[1] * sc + oy - my, dd = dx * dx + dy * dy;
       if (dd < best) { best = dd; bj = j; }
     }
-    refr[bj] = 0; fire(bj, 0);
+    refr[bj] = 0; fire(bj, 0); onFire?.();
     for (let n = 0; n < 3; n++) { const k = B.nb[bj][n]; refr[k] = 0; queue.push({ i: k, t: now + 0.05, d: 0 }); }
   };
   addEventListener('pointerup', endDrag);
@@ -552,7 +552,7 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
     gl.drawArrays(gl.POINTS, 0, N);
     if (visible && !reduce && !document.hidden) raf = requestAnimationFrame(frame);
   }
-  const loop = { kick() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } } };
+  const loop = { t0, kick() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } } };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loop.kick(); });
   buildAsync(N, M).then((b) => { B = b; upload(); onScroll(); loop.kick(); });
   onScroll();
