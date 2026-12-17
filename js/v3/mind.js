@@ -18,7 +18,7 @@ void main(){
   pa *= 1. + (1. - uIntro) * (1.6 + aS * 3.2);
 
   vec3 b = aB;
-  float ph = fract(uTime * 1.05);
+  float ph = fract(uTime * .63);   // ~38 bpm-feel pulse, 40% slower than before
   float beat = exp(-pow((ph - .06) / .045, 2.)) + .65 * exp(-pow((ph - .27) / .05, 2.));   // lub-dub
   float halo = g == 0 && length(aB) > .44 ? 1. : 0.;
   if (g == 0) { float r = length(b); b *= 1. + beat * (r < .3 ? .22 : .1) + halo * (.12 + beat * .3) + .012 * sin(r * 40. - uTime * 6.); }
@@ -332,7 +332,7 @@ function buildBrain(N, M) {
 
 function hex(c) { const n = parseInt(c.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; }
 
-export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, reduce, onFail }) {
+export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, onFire, reduce, onFail }) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
   if (!gl) { onFail(); return null; }
 
@@ -404,14 +404,14 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
   // --- view state ---
   let morph = 0, spinScroll = 0, spinDrag = 0, spinVel = 0, intro = reduce ? 1 : 0, visible = true;
   let mx = 0, my = 0, mOn = 0, mTarget = 0, tx = 0, ty = 0;
-  let yaw = 0, pitch = -0.26, yawVel = 0, pitchVel = 0;
+  let yaw = 0, pitch = -0.26, yawVel = 0, pitchVel = 0, gyX = 0, gyY = 0;
   const rot = new Float32Array(9), ring = new Float32Array(18), hot = new Float32Array(6);
   let front = -1;
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
   function rotation(t) {
-    const th = Math.PI / 2 + 0.14 + yaw + (reduce ? 0 : (aspect < 0.9 ? 0.12 : 0.3) * Math.sin(t * 0.16)) + tx * 0.2;
-    const ph = pitch + ty * 0.12;
+    const th = Math.PI / 2 + 0.14 + yaw + (reduce ? 0 : (aspect < 0.9 ? 0.12 : 0.3) * Math.sin(t * 0.16)) + tx * 0.2 + gyX * 0.7;
+    const ph = pitch + ty * 0.12 + gyY * 0.35;
     const cy = Math.cos(th), sy = Math.sin(th), cx = Math.cos(ph), sx = Math.sin(ph);
     rot.set([cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy]);
   }
@@ -496,7 +496,7 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
       const dx = p[0] * sc + ox - mx, dy = p[1] * sc + oy - my, dd = dx * dx + dy * dy;
       if (dd < best) { best = dd; bj = j; }
     }
-    refr[bj] = 0; fire(bj, 0);
+    refr[bj] = 0; fire(bj, 0); onFire?.();
     for (let n = 0; n < 3; n++) { const k = B.nb[bj][n]; refr[k] = 0; queue.push({ i: k, t: now + 0.05, d: 0 }); }
   };
   addEventListener('pointerup', endDrag);
@@ -552,7 +552,11 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
     gl.drawArrays(gl.POINTS, 0, N);
     if (visible && !reduce && !document.hidden) raf = requestAnimationFrame(frame);
   }
-  const loop = { kick() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } } };
+  const loop = {
+    t0,
+    tilt(x, y) { gyX = x; gyY = y; },
+    storm() { if (!B) return; for (let n = 0; n < 60; n++) { const j = Math.floor(R() * M); refr[j] = 0; queue.push({ i: j, t: now + n * 0.03, d: 0 }); } },
+    kick() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } } };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loop.kick(); });
   buildAsync(N, M).then((b) => { B = b; upload(); onScroll(); loop.kick(); });
   onScroll();

@@ -1,4 +1,14 @@
 import { startMind } from './mind.js';
+import { startField } from './field.js';
+import { createSound } from './sound.js';
+import { startLiquid } from './liquid.js';
+import { startWarp } from './warp.js';
+import { startGyro, startTrail, decode, odometer, startStorm } from './fx.js';
+
+let mindLoop = null;
+const sound = createSound(() => mindLoop?.t0 ?? null);
+let warp = null;
+let fieldApi = null;
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (s, r = document) => r.querySelector(s);
@@ -23,20 +33,21 @@ function whenVisible(el, on, off) {
     shown = g;
     const li = labels.find((l) => +l.dataset.g === g);
     fCat.textContent = li.querySelector('span').textContent;
-    fName.textContent = li.querySelector('b').textContent;
+    fName.textContent = li.querySelector('b').textContent; if (!reduce) decode(fName, fName.textContent, 480);
     fLine.textContent = li.dataset.line;
     fGo.href = '#' + li.dataset.id;
     fGo.textContent = 'Explore ' + li.querySelector('b').textContent;
     focus.style.setProperty('--fc', `var(${colours[g]})`);
     focus.classList.remove('swap'); void focus.offsetWidth; focus.classList.add('swap');
   };
-  const onGo = (g) => { const li = labels.find((l) => +l.dataset.g === g); $('#' + li.dataset.id).scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); };
+  const onGo = (g) => { const li = labels.find((l) => +l.dataset.g === g); const el = $('#' + li.dataset.id); warp ? warp.run(el) : el.scrollIntoView(); };
   let ok = false;
   try {
-    ok = !!startMind({
-      canvas, hero: $('#hero'), split: $('#split'), stage: $('#stage'), labels, onFront, onGo, reduce,
+    mindLoop = startMind({
+      canvas, hero: $('#hero'), split: $('#split'), stage: $('#stage'), labels, onFront: (g) => { sound.focus(g === 0); onFront(g); }, onGo, onFire: () => sound.fire(), reduce,
       onFail: () => document.documentElement.classList.add('no-gl'),
     });
+    ok = !!mindLoop;
   } catch (e) { console.warn('[mind]', e); }
   if (!ok) document.documentElement.classList.add('no-gl');
 }
@@ -65,10 +76,10 @@ if (matchMedia('(pointer: coarse)').matches) { const h = $('#hint'); if (h) h.la
 
 /* ---------- reveals ---------- */
 {
-  const groups = ['.hero__copy > *', '.prod__text > *', '.prod__vis > *', '.about .statement', '.about__cols p', '.sectors', '.why h3', '.why li',
-    '.vm > div', '.group h2', '.figs li', '.team h2', '.people li', '.story > *', '.careers__in > *', '.contact__in > *'];
+  const groups = ['.hero__copy > *', '.prod__text > *', '.prod__vis > *', '.about__cols p', '.why h3', '.why li',
+    '.vm > div', '.figs li', '.people li', '.story > *', '.careers__in > *', '.contact__in > *'];
   $$('.people li, .vm > div').forEach((el) => el.setAttribute('data-tilt', ''));
-  groups.forEach((sel) => $$(sel).forEach((el, i) => { if (el.hasAttribute('data-tilt')) return; el.dataset.r = ''; el.style.setProperty('--d', `${Math.min(i % 6, 5) * 0.07}s`); }));
+  groups.forEach((sel) => $$(sel).forEach((el, i) => { if (el.hasAttribute('data-tilt') || /^H[12]$/.test(el.tagName)) return; el.dataset.r = ''; el.style.setProperty('--d', `${Math.min(i % 6, 5) * 0.07}s`); }));
   const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
   $$('[data-r]').forEach((el) => io.observe(el));
 }
@@ -307,20 +318,8 @@ if (matchMedia('(pointer: coarse)').matches) { const h = $('#hint'); if (h) h.la
   else whenVisible(cv, () => { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } }, () => { cancelAnimationFrame(raf); raf = 0; });
 }
 
-/* ---------- figures count up ---------- */
-{
-  const fmt = (n) => n.toLocaleString('en-IN');
-  $$('.figs b[data-count]').forEach((b) => {
-    const to = +b.dataset.count, suf = b.dataset.suffix || '';
-    if (reduce) return;
-    whenVisible(b, () => {
-      if (b.dataset.done) return; b.dataset.done = 1;
-      const t0 = performance.now();
-      const step = (t) => { const k = Math.min(1, (t - t0) / 1400), e = 1 - Math.pow(1 - k, 3); b.textContent = fmt(Math.round(to * e)) + suf; if (k < 1) requestAnimationFrame(step); };
-      requestAnimationFrame(step);
-    });
-  });
-}
+/* ---------- figures roll in on 3D odometers ---------- */
+$$('.figs b[data-count]').forEach((b) => odometer(b, reduce));
 
 /* ---------- contact (EmailJS, same account as before) ---------- */
 {
@@ -375,38 +374,23 @@ if (!reduce) {
 
   // product visuals swing through 3D as they cross the viewport
   const vis = $$('.prod__vis');
-  let ticking = false;
+  let ticking = false, lastY = scrollY, vel = 0;
   const swing = () => {
     ticking = false;
+    vel += (Math.max(-1, Math.min(1, (scrollY - lastY) / 60)) - vel) * 0.25; lastY = scrollY;
+    if (Math.abs(vel) > 0.002) { if (!ticking) { ticking = true; requestAnimationFrame(swing); } } else vel = 0;
     const vh = innerHeight;
     vis.forEach((el) => {
       const r = el.getBoundingClientRect();
       if (r.bottom < -200 || r.top > vh + 200) return;
       const sp = Math.max(-1, Math.min(1, (r.top + r.height / 2 - vh / 2) / (vh * 0.75)));
       el.style.setProperty('--sp', sp.toFixed(3)); el.style.setProperty('--sa', Math.abs(sp).toFixed(3));
+      el.style.setProperty('--vel', vel.toFixed(3));
     });
   };
   addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(swing); } }, { passive: true });
   swing();
 
-  // extruded wordmark
-  const mark = $('#mark');
-  for (let i = 1; i <= 14; i++) {
-    const sp = document.createElement('span');
-    sp.textContent = mark.dataset.text;
-    const t = i / 14;
-    sp.style.setProperty('--z', `${-i * 3}px`);
-    sp.style.setProperty('--lc', `rgb(${Math.round(70 - t * 55)},${Math.round(84 - t * 66)},${Math.round(150 - t * 120)})`);
-    mark.prepend(sp);
-  }
-  const face = document.createElement('span'); face.className = 'face'; face.textContent = mark.dataset.text; mark.append(face); mark.classList.add('is-3d');
-  const foot = $('.foot');
-  foot.addEventListener('pointermove', (e) => {
-    const r = foot.getBoundingClientRect();
-    mark.style.setProperty('--fy', (((e.clientX - r.left) / r.width - 0.5) * 30).toFixed(1) + 'deg');
-    mark.style.setProperty('--fx', (8 + ((e.clientY - r.top) / r.height) * 24).toFixed(1) + 'deg');
-  });
-  foot.addEventListener('pointerleave', () => { mark.style.setProperty('--fy', '0deg'); mark.style.setProperty('--fx', '18deg'); });
 }
 
 if (fine && !reduce) {
@@ -438,6 +422,150 @@ if (fine && !reduce) {
       b.style.setProperty('--by', ((e.clientY - r.top - r.height / 2) * 0.35).toFixed(1) + 'px');
     });
     b.addEventListener('pointerleave', () => { b.style.setProperty('--bx', '0px'); b.style.setProperty('--by', '0px'); });
+  });
+}
+
+/* ---------- kinetic type ---------- */
+{
+  // split headings into words that assemble in 3D
+  const heads = $$('.prod h2, .about .statement, .group h2, .team h2, .careers h2, .contact h2, .foot__cta h2, .split__head h2');
+  heads.forEach((h) => {
+    h.setAttribute('aria-label', h.textContent.replace(/\s+/g, ' ').trim());
+    let i = 0;
+    const walk = (node) => {
+      [...node.childNodes].forEach((n) => {
+        if (n.nodeType === 3) {
+          const parts = n.textContent.split(/(\s+)/);
+          const frag = document.createDocumentFragment();
+          parts.forEach((w) => {
+            if (!w) return;
+            if (/^\s+$/.test(w)) { frag.append(' '); return; }
+            const sp = document.createElement('span'); sp.className = 'wd'; sp.textContent = w; sp.style.setProperty('--i', i++); sp.setAttribute('aria-hidden', 'true');
+            frag.append(sp);
+          });
+          n.replaceWith(frag);
+        } else if (n.nodeType === 1) walk(n);
+      });
+    };
+    walk(h); h.classList.add('sw');
+  });
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -10% 0px' });
+  heads.forEach((h) => (reduce ? h.classList.add('in') : io.observe(h)));
+
+  // hero headline: letters flip in, then lift toward the cursor
+  const h1 = $('.hero h1');
+  h1.setAttribute('aria-label', h1.textContent.replace(/\s+/g, ' ').trim());
+  let ci = 0;
+  const split = (node) => {
+    [...node.childNodes].forEach((n) => {
+      if (n.nodeType === 3) {
+        const frag = document.createDocumentFragment();
+        n.textContent.split(/(\s+)/).forEach((w) => {
+          if (!w) return;
+          if (/^\s+$/.test(w)) { frag.append(' '); return; }
+          const word = document.createElement('span'); word.className = 'w'; word.setAttribute('aria-hidden', 'true');
+          [...w].forEach((c) => { const sp = document.createElement('span'); sp.className = 'ch'; sp.textContent = c; sp.style.setProperty('--i', ci++); word.append(sp); });
+          frag.append(word);
+        });
+        n.replaceWith(frag);
+      } else if (n.nodeType === 1) split(n);
+    });
+  };
+  split(h1);
+  const chars = $$('.ch', h1);
+  requestAnimationFrame(() => { h1.classList.add('lit'); setTimeout(() => h1.classList.add('done'), 900 + chars.length * 28); });
+  if (!reduce && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    let px = -1e4, py = -1e4, pend = false;
+    const paint = () => {
+      pend = false;
+      chars.forEach((c) => {
+        const r = c.getBoundingClientRect();
+        const d = Math.hypot(r.left + r.width / 2 - px, r.top + r.height / 2 - py);
+        const k = Math.max(0, 1 - d / 160);
+        c.style.setProperty('--k', k.toFixed(3));
+        c.classList.toggle('hot', k > 0.35);
+      });
+    };
+    $('#hero').addEventListener('pointermove', (e) => { px = e.clientX; py = e.clientY; if (!pend) { pend = true; requestAnimationFrame(paint); } });
+    $('#hero').addEventListener('pointerleave', () => { px = py = -1e4; requestAnimationFrame(paint); });
+  }
+}
+
+/* ---------- footer field ---------- */
+{
+  fieldApi = startField($('#field'), $('#foot'), reduce, (x) => sound.ripple(x));
+  if (!fieldApi) $('#field').remove();
+  if (matchMedia('(pointer: coarse)').matches) $('#fieldHint').textContent = 'Touch the field. Every idea starts as a ripple.';
+}
+
+/* ---------- smooth scroll (desktop) ---------- */
+addEventListener('load', () => {
+  if (reduce || !window.Lenis || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  const lenis = new window.Lenis({ duration: 1.15, smoothWheel: true, wheelMultiplier: 0.95 });
+  window.__lenis = lenis;
+  const tick = (t) => { lenis.raf(t); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('.pnav a[href^="#"]');
+    if (!a || a.getAttribute('href').length < 2) return;
+    const el = document.querySelector(a.getAttribute('href'));
+    if (!el) return;
+    e.preventDefault();
+    lenis.scrollTo(el, { offset: -96 });
+  });
+});
+
+/* ---------- section warp, liquid screenshots, sound ---------- */
+{
+  const menu = $('#menu'), burger = $('#burger');
+  warp = startWarp({
+    reduce,
+    onStart: () => {
+      sound.whoosh();
+      if (!menu.hidden) { menu.hidden = true; burger.setAttribute('aria-expanded', 'false'); document.body.style.overflow = ''; }
+    },
+    jump: (el) => {
+      if (window.__lenis) window.__lenis.scrollTo(el, { offset: el === document.body ? 0 : -96, immediate: true, force: true });
+      else window.scrollTo({ top: el === document.body ? 0 : el.getBoundingClientRect().top + scrollY - 96, behavior: 'instant' });
+    },
+  });
+  if (!reduce) startLiquid();
+  const btn = $('#sound');
+  btn.addEventListener('click', async () => {
+    const on = await sound.toggle();
+    btn.setAttribute('aria-pressed', String(on));
+    btn.querySelector('span').textContent = on ? 'Sound on' : 'Sound';
+  });
+}
+
+/* ---------- gyroscope, sparks, decode, storm ---------- */
+if (!reduce) {
+  const tilts = $$('[data-tilt]'), foot = $('#foot');
+  startGyro({
+    askButton: $('#gyroBtn'),
+    onTilt: (x, y) => {
+      mindLoop?.tilt(x, y);
+      const vh = innerHeight;
+      if (fieldApi && foot.getBoundingClientRect().top < vh) fieldApi.tilt(x, y);
+      tilts.forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > vh) return;
+        const k = el.dataset.tilt === 'deep' ? 16 : el.dataset.tilt === 'soft' ? 7 : 11;
+        el.style.setProperty('--ry3', (x * k).toFixed(2) + 'deg'); el.style.setProperty('--rx3', (-y * k * 0.8).toFixed(2) + 'deg');
+        el.style.setProperty('--gx', (50 + x * 50).toFixed(1) + '%'); el.style.setProperty('--gy', (50 + y * 50).toFixed(1) + '%');
+        el.style.setProperty('--go', Math.min(1, Math.abs(x) + Math.abs(y)).toFixed(2));
+      });
+    },
+  });
+  startTrail();
+  if (matchMedia('(hover: hover)').matches) $$('.nav__links a, .foot nav a').forEach((a) => a.addEventListener('pointerenter', () => decode(a, a.dataset.text || a.textContent, 380)));
+  const toast = $('#toast');
+  startStorm(() => {
+    mindLoop?.storm();
+    for (let i = 0; i < 6; i++) setTimeout(() => sound.fire(), i * 110);
+    toast.textContent = 'Neural storm unleashed. Scroll up to watch it.';
+    if ($('#split').getBoundingClientRect().bottom > 0) toast.textContent = 'Neural storm unleashed.';
+    toast.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => toast.classList.remove('on'), 2600);
   });
 }
 
