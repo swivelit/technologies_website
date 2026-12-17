@@ -18,7 +18,7 @@ void main(){
   pa *= 1. + (1. - uIntro) * (1.6 + aS * 3.2);
 
   vec3 b = aB;
-  float ph = fract(uTime * 1.05);
+  float ph = fract(uTime * .63);   // ~38 bpm-feel pulse, 40% slower than before
   float beat = exp(-pow((ph - .06) / .045, 2.)) + .65 * exp(-pow((ph - .27) / .05, 2.));   // lub-dub
   float halo = g == 0 && length(aB) > .44 ? 1. : 0.;
   if (g == 0) { float r = length(b); b *= 1. + beat * (r < .3 ? .22 : .1) + halo * (.12 + beat * .3) + .012 * sin(r * 40. - uTime * 6.); }

@@ -1,4 +1,5 @@
 import { startMind } from './mind.js';
+import { startField } from './field.js';
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (s, r = document) => r.querySelector(s);
@@ -30,7 +31,7 @@ function whenVisible(el, on, off) {
     focus.style.setProperty('--fc', `var(${colours[g]})`);
     focus.classList.remove('swap'); void focus.offsetWidth; focus.classList.add('swap');
   };
-  const onGo = (g) => { const li = labels.find((l) => +l.dataset.g === g); $('#' + li.dataset.id).scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); };
+  const onGo = (g) => { const li = labels.find((l) => +l.dataset.g === g); const el = $('#' + li.dataset.id); window.__lenis ? window.__lenis.scrollTo(el, { offset: -96 }) : el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); };
   let ok = false;
   try {
     ok = !!startMind({
@@ -65,10 +66,10 @@ if (matchMedia('(pointer: coarse)').matches) { const h = $('#hint'); if (h) h.la
 
 /* ---------- reveals ---------- */
 {
-  const groups = ['.hero__copy > *', '.prod__text > *', '.prod__vis > *', '.about .statement', '.about__cols p', '.sectors', '.why h3', '.why li',
-    '.vm > div', '.group h2', '.figs li', '.team h2', '.people li', '.story > *', '.careers__in > *', '.contact__in > *'];
+  const groups = ['.hero__copy > *', '.prod__text > *', '.prod__vis > *', '.about__cols p', '.sectors', '.why h3', '.why li',
+    '.vm > div', '.figs li', '.people li', '.story > *', '.careers__in > *', '.contact__in > *'];
   $$('.people li, .vm > div').forEach((el) => el.setAttribute('data-tilt', ''));
-  groups.forEach((sel) => $$(sel).forEach((el, i) => { if (el.hasAttribute('data-tilt')) return; el.dataset.r = ''; el.style.setProperty('--d', `${Math.min(i % 6, 5) * 0.07}s`); }));
+  groups.forEach((sel) => $$(sel).forEach((el, i) => { if (el.hasAttribute('data-tilt') || /^H[12]$/.test(el.tagName)) return; el.dataset.r = ''; el.style.setProperty('--d', `${Math.min(i % 6, 5) * 0.07}s`); }));
   const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
   $$('[data-r]').forEach((el) => io.observe(el));
 }
@@ -375,38 +376,23 @@ if (!reduce) {
 
   // product visuals swing through 3D as they cross the viewport
   const vis = $$('.prod__vis');
-  let ticking = false;
+  let ticking = false, lastY = scrollY, vel = 0;
   const swing = () => {
     ticking = false;
+    vel += (Math.max(-1, Math.min(1, (scrollY - lastY) / 60)) - vel) * 0.25; lastY = scrollY;
+    if (Math.abs(vel) > 0.002) { if (!ticking) { ticking = true; requestAnimationFrame(swing); } } else vel = 0;
     const vh = innerHeight;
     vis.forEach((el) => {
       const r = el.getBoundingClientRect();
       if (r.bottom < -200 || r.top > vh + 200) return;
       const sp = Math.max(-1, Math.min(1, (r.top + r.height / 2 - vh / 2) / (vh * 0.75)));
       el.style.setProperty('--sp', sp.toFixed(3)); el.style.setProperty('--sa', Math.abs(sp).toFixed(3));
+      el.style.setProperty('--vel', vel.toFixed(3));
     });
   };
   addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(swing); } }, { passive: true });
   swing();
 
-  // extruded wordmark
-  const mark = $('#mark');
-  for (let i = 1; i <= 14; i++) {
-    const sp = document.createElement('span');
-    sp.textContent = mark.dataset.text;
-    const t = i / 14;
-    sp.style.setProperty('--z', `${-i * 3}px`);
-    sp.style.setProperty('--lc', `rgb(${Math.round(70 - t * 55)},${Math.round(84 - t * 66)},${Math.round(150 - t * 120)})`);
-    mark.prepend(sp);
-  }
-  const face = document.createElement('span'); face.className = 'face'; face.textContent = mark.dataset.text; mark.append(face); mark.classList.add('is-3d');
-  const foot = $('.foot');
-  foot.addEventListener('pointermove', (e) => {
-    const r = foot.getBoundingClientRect();
-    mark.style.setProperty('--fy', (((e.clientX - r.left) / r.width - 0.5) * 30).toFixed(1) + 'deg');
-    mark.style.setProperty('--fx', (8 + ((e.clientY - r.top) / r.height) * 24).toFixed(1) + 'deg');
-  });
-  foot.addEventListener('pointerleave', () => { mark.style.setProperty('--fy', '0deg'); mark.style.setProperty('--fx', '18deg'); });
 }
 
 if (fine && !reduce) {
@@ -440,5 +426,95 @@ if (fine && !reduce) {
     b.addEventListener('pointerleave', () => { b.style.setProperty('--bx', '0px'); b.style.setProperty('--by', '0px'); });
   });
 }
+
+/* ---------- kinetic type ---------- */
+{
+  // split headings into words that assemble in 3D
+  const heads = $$('.prod h2, .about .statement, .group h2, .team h2, .careers h2, .contact h2, .foot__cta h2, .split__head h2');
+  heads.forEach((h) => {
+    h.setAttribute('aria-label', h.textContent.replace(/\s+/g, ' ').trim());
+    let i = 0;
+    const walk = (node) => {
+      [...node.childNodes].forEach((n) => {
+        if (n.nodeType === 3) {
+          const parts = n.textContent.split(/(\s+)/);
+          const frag = document.createDocumentFragment();
+          parts.forEach((w) => {
+            if (!w) return;
+            if (/^\s+$/.test(w)) { frag.append(' '); return; }
+            const sp = document.createElement('span'); sp.className = 'wd'; sp.textContent = w; sp.style.setProperty('--i', i++); sp.setAttribute('aria-hidden', 'true');
+            frag.append(sp);
+          });
+          n.replaceWith(frag);
+        } else if (n.nodeType === 1) walk(n);
+      });
+    };
+    walk(h); h.classList.add('sw');
+  });
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -10% 0px' });
+  heads.forEach((h) => (reduce ? h.classList.add('in') : io.observe(h)));
+
+  // hero headline: letters flip in, then lift toward the cursor
+  const h1 = $('.hero h1');
+  h1.setAttribute('aria-label', h1.textContent.replace(/\s+/g, ' ').trim());
+  let ci = 0;
+  const split = (node) => {
+    [...node.childNodes].forEach((n) => {
+      if (n.nodeType === 3) {
+        const frag = document.createDocumentFragment();
+        n.textContent.split(/(\s+)/).forEach((w) => {
+          if (!w) return;
+          if (/^\s+$/.test(w)) { frag.append(' '); return; }
+          const word = document.createElement('span'); word.className = 'w'; word.setAttribute('aria-hidden', 'true');
+          [...w].forEach((c) => { const sp = document.createElement('span'); sp.className = 'ch'; sp.textContent = c; sp.style.setProperty('--i', ci++); word.append(sp); });
+          frag.append(word);
+        });
+        n.replaceWith(frag);
+      } else if (n.nodeType === 1) split(n);
+    });
+  };
+  split(h1);
+  const chars = $$('.ch', h1);
+  requestAnimationFrame(() => { h1.classList.add('lit'); setTimeout(() => h1.classList.add('done'), 900 + chars.length * 28); });
+  if (!reduce && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    let px = -1e4, py = -1e4, pend = false;
+    const paint = () => {
+      pend = false;
+      chars.forEach((c) => {
+        const r = c.getBoundingClientRect();
+        const d = Math.hypot(r.left + r.width / 2 - px, r.top + r.height / 2 - py);
+        const k = Math.max(0, 1 - d / 160);
+        c.style.setProperty('--k', k.toFixed(3));
+        c.classList.toggle('hot', k > 0.35);
+      });
+    };
+    $('#hero').addEventListener('pointermove', (e) => { px = e.clientX; py = e.clientY; if (!pend) { pend = true; requestAnimationFrame(paint); } });
+    $('#hero').addEventListener('pointerleave', () => { px = py = -1e4; requestAnimationFrame(paint); });
+  }
+}
+
+/* ---------- footer field ---------- */
+{
+  const ok = startField($('#field'), $('#foot'), reduce);
+  if (!ok) $('#field').remove();
+  if (matchMedia('(pointer: coarse)').matches) $('#fieldHint').textContent = 'Touch the field. Every idea starts as a ripple.';
+}
+
+/* ---------- smooth scroll (desktop) ---------- */
+addEventListener('load', () => {
+  if (reduce || !window.Lenis || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  const lenis = new window.Lenis({ duration: 1.15, smoothWheel: true, wheelMultiplier: 0.95 });
+  window.__lenis = lenis;
+  const tick = (t) => { lenis.raf(t); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href^="#"]');
+    if (!a || a.getAttribute('href').length < 2) return;
+    const el = document.querySelector(a.getAttribute('href'));
+    if (!el) return;
+    e.preventDefault();
+    lenis.scrollTo(el, { offset: -96 });
+  });
+});
 
 $('#year').textContent = new Date().getFullYear();
