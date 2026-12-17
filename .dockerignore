@@ -11,6 +11,8 @@
 !site.webmanifest
 !css/
 !css/**
+!assets/
+!assets/**
 !icons/
 !icons/**
 !images/
