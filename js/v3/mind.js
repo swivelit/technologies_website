@@ -32,7 +32,7 @@ void main(){
   float m = smoothstep(0., 1., clamp((uMorph - aS * .3) / .7, 0., 1.));
   vec3 p = mix(pa, pb, m);
   float burst = sin(m * 3.14159);
-  p += normalize(aA + vec3(1e-3)) * burst * (.22 + aS * .55);
+  p += normalize(aA + vec3(1e-3)) * burst * (.22 + aS * .55) * min(1., uScale * 1.4);
   p.z += burst * (aS - .35) * 1.1;
   p += .005 * (1. - m * .7) * vec3(sin(uTime * 1.3 + aS * 40.), cos(uTime * 1.1 + aS * 31.), sin(uTime * .9 + aS * 17.));
 
@@ -339,7 +339,7 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
   const small = matchMedia('(max-width: 860px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
   const coarse = matchMedia('(pointer: coarse)').matches;
   const N = small ? 20000 : 46000, M = 480;
-  const B = buildBrain(N, M);
+  let B = null;
 
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
   const prog = gl.createProgram();
@@ -351,7 +351,7 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
 
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
   const attr = (name, data, size) => { const loc = gl.getAttribLocation(prog, name); if (loc < 0) return; const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); };
-  attr('aA', B.pos, 3); attr('aB', B.tgt, 3); attr('aG', B.grp, 1); attr('aN', B.aN, 1); attr('aR', B.aR, 1); attr('aS', B.seed, 1); attr('aL', B.lum, 1);
+  const upload = () => { attr('aA', B.pos, 3); attr('aB', B.tgt, 3); attr('aG', B.grp, 1); attr('aN', B.aN, 1); attr('aR', B.aR, 1); attr('aS', B.seed, 1); attr('aL', B.lum, 1); };
 
   const U = {}; ['uRot', 'uOff', 'uScale', 'uLobe', 'uMorph', 'uIntro', 'uTime', 'uAspect', 'uFocal', 'uDist', 'uSize', 'uRing', 'uCol', 'uHot', 'uAct', 'uMouse'].forEach((n) => (U[n] = gl.getUniformLocation(prog, n)));
   gl.uniform3fv(U.uCol, COLS.flatMap(hex));
@@ -360,8 +360,10 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
   const F = 1.9, D = 3.4, STEP = Math.PI / 3;
   let W = 0, H = 0, dpr = 1, aspect = 1, halfW = 1, halfH = 1, lobe = 0.6, Rx = 1.8, Rz = 1.3, Zc = 0.45, Cy = 0;
   function layout() {
+    const nw = canvas.clientWidth, nh = canvas.clientHeight;
+    if (W && nw === W && (nh === H || (coarse && Math.abs(nh - H) < 160))) return;   // ignore URL-bar show/hide
     dpr = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 1.75);
-    W = canvas.clientWidth; H = canvas.clientHeight;
+    W = nw; H = nh;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     gl.viewport(0, 0, canvas.width, canvas.height);
     aspect = W / H; halfH = D / F; halfW = halfH * aspect;
@@ -408,14 +410,14 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
   function rotation(t) {
-    const th = Math.PI / 2 + 0.14 + yaw + (reduce ? 0 : 0.3 * Math.sin(t * 0.16)) + tx * 0.2;
+    const th = Math.PI / 2 + 0.14 + yaw + (reduce ? 0 : (aspect < 0.9 ? 0.12 : 0.3) * Math.sin(t * 0.16)) + tx * 0.2;
     const ph = pitch + ty * 0.12;
     const cy = Math.cos(th), sy = Math.sin(th), cx = Math.cos(ph), sx = Math.sin(ph);
     rot.set([cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy]);
   }
   function offset() {
     const k = 1 - Math.min(1, morph * 1.4);
-    if (aspect < 0.9) return [0, halfH * 0.5 * k, Math.min(0.56, halfW * 0.62) + 0.1 * (1 - k)];
+    if (aspect < 0.9) return [0, halfH * (0.5 * k + 1.6 * Math.sin(morph * Math.PI)), Math.min(0.7, halfW * 0.76) * (0.85 + 0.15 * k)];  // rises clear of the hero text
     const mid = aspect < 1.5;
     return [halfW * (mid ? 0.5 : 0.38) * k, (mid ? 0.25 : 0.05) * k, mid ? 0.78 + 0.22 * (1 - k) : 1.0];
   }
@@ -473,7 +475,7 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
     if (mode !== 'tap') document.documentElement.classList.add('is-dragging');
   });
   const endDrag = (e) => {
-    if (!drag) return;
+    if (!drag || !B) return;
     const d = drag; drag = null;
     document.documentElement.classList.remove('is-dragging');
     if (d.moved || e.type === 'pointercancel') return;
@@ -526,6 +528,7 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
   let last = performance.now(), t0 = last, raf = 0;
   function frame(tms) {
     raf = 0;
+    if (!B) return;
     const dt = Math.min(0.05, (tms - last) / 1000); last = tms;
     const t = (tms - t0) / 1000;
     if (!reduce) { step(dt); intro = Math.min(1, intro + dt / 2.4); }
@@ -551,6 +554,29 @@ export function startMind({ canvas, hero, split, stage, labels, onFront, onGo, r
   }
   const loop = { kick() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } } };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loop.kick(); });
-  onScroll(); loop.kick();
+  buildAsync(N, M).then((b) => { B = b; upload(); onScroll(); loop.kick(); });
+  onScroll();
   return loop;
+}
+
+/* build the particle data in a worker so phones never freeze while the page loads */
+function buildAsync(N, M) {
+  return new Promise((res) => {
+    let done = false;
+    const local = () => { if (!done) { done = true; res(buildBrain(N, M)); } };
+    try {
+      const w = new Worker(new URL(import.meta.url), { type: 'module' });
+      const to = setTimeout(() => { w.terminate(); local(); }, 6000);
+      w.onmessage = (e) => { clearTimeout(to); w.terminate(); if (!done) { done = true; res(e.data); } };
+      w.onerror = (e) => { e.preventDefault?.(); clearTimeout(to); w.terminate(); local(); };
+      w.postMessage({ N, M });
+    } catch (e) { local(); }
+  });
+}
+
+if (typeof document === 'undefined' && typeof self !== 'undefined' && typeof self.postMessage === 'function') {
+  self.onmessage = (e) => {
+    const B = buildBrain(e.data.N, e.data.M);
+    self.postMessage(B, [B.pos.buffer, B.tgt.buffer, B.grp.buffer, B.seed.buffer, B.lum.buffer, B.aN.buffer, B.aR.buffer, B.neu.buffer]);
+  };
 }
