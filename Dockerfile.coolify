@@ -1,6 +1,7 @@
 FROM nginx:stable-alpine
 COPY index.html 404.html about.html career.html company.html contact.html products.html robots.txt sitemap.xml site.webmanifest /usr/share/nginx/html/
 COPY css/ /usr/share/nginx/html/css/
+COPY assets/ /usr/share/nginx/html/assets/
 COPY icons/ /usr/share/nginx/html/icons/
 COPY images/ /usr/share/nginx/html/images/
 COPY js/ /usr/share/nginx/html/js/
